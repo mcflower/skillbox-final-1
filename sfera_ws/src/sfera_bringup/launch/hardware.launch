@@ -1,0 +1,36 @@
+<launch>
+    <!-- Аргументы для включения визуализации -->
+    <arg name="rviz" default="false" doc="Запустить RViz"/>
+    <arg name="rqt" default="false" doc="Запустить rqt_gui"/>
+
+    <!-- Узлы датчиков -->
+    <node pkg="velodyne_driver" type="velodyne_node" name="velodyne_driver" output="screen">
+        <param name="frame_id" value="lidar_top"/>
+        <param name="model" value="VLP16"/>
+        <remap from="velodyne_packets" to="/lidar/top/packets"/>
+        <remap from="velodyne_points" to="/lidar/top/points"/>
+    </node>
+
+    <node pkg="velodyne_pointcloud" type="cloud_node" name="velodyne_convert" output="screen">
+        <param name="frame_id" value="lidar_top"/>
+    </node>
+
+    <node pkg="rplidar_ros" type="rplidarNode" name="rplidar_a3" output="screen">
+        <param name="serial_port" value="/dev/ttyUSB0"/>
+        <param name="frame_id" value="laser_frame"/>
+    </node>
+
+    <node pkg="realsense2_camera" type="rs_camera_node" name="realsense_d435i" output="screen">
+        <param name="camera_name" value="d435i"/>
+        <param name="align_depth.enable" value="true"/>
+    </node>
+
+    <!-- Визуализация через аргументы -->
+    <group if="$(arg rviz)">
+        <node pkg="rviz" type="rviz" name="rviz" args="-d $(find sfera_bringup)/rviz/hardware.rviz" />
+    </group>
+
+    <group if="$(arg rqt)">
+        <node pkg="rqt_gui" type="rqt_gui" name="rqt_main" output="screen"/>
+    </group>
+</launch>
