@@ -1,0 +1,5 @@
+# Зависимости для ROS Noetic
+- git:
+    local-name: usb_cam
+    uri: https://github.com/ros-drivers/usb_cam.git
+    version: develop

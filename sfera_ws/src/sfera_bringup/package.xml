@@ -55,9 +55,12 @@
   <depend>sensor_msgs</depend>
   <depend>image_transport</depend>
   <depend>usb_cam</depend>
-  <depend>realsense2_camera</depend>
   <depend>rviz</depend>
+  <depend>cv_bridge</depend>
+  <depend>camera_info_manager</depend>
 
+  <!-- Для запуска узлов -->
+  <exec_depend>nodelet</exec_depend>
 
   <!-- The export tag contains other, unspecified, tags -->
   <export>

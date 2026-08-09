@@ -2,17 +2,16 @@ FROM ros:noetic-robot-focal
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 
-# --- Слой 1: Настройка ОС и установка ВСЕХ нужных библиотек ---
+# --- Слой 1: ОС и библиотеки ---
 RUN apt-get update && \
-    # Включаем universe/repository для python3-pydantic и ffmpeg
-    apt-get install -y --no-install-recommends software-properties-common && \
-    add-apt-repository universe && \
-    apt-get update && \
-
-    # Устанавливаем инструменты сборки и мультимедиа-библиотеки
     apt-get install -y --no-install-recommends \
+        software-properties-common \
         python3-rosdep \
         python3-catkin-tools \
+        python3-vcstool \
+        locales \
+        iproute2 iputils-ping net-tools gnupg2 lsb-release \
+        ca-certificates \
         git \
         v4l-utils \
         ffmpeg \
@@ -22,39 +21,43 @@ RUN apt-get update && \
         libswscale-dev \
         python3-pydantic \
         python3-tqdm \
-        python3-requests \
-        locales \
-        iproute2 iputils-ping net-tools gnupg2 lsb-release && \
+        python3-requests && \
     locale-gen en_US en_US.UTF-8 && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --chmod=0755 entrypoint.sh /entrypoint.sh
 
 ARG USERNAME=developer
+WORKDIR /home/$USERNAME/ws/src
+
+# --- Слой 2: Подготовка исходников ---
+COPY sfera_ws/src/sfera_bringup ./sfera_bringup
+COPY sfera_ws/src/.rosinstall ./
+
+# Скачиваем ПРАВИЛЬНУЮ ветку для ROS 1
+RUN vcs import . < .rosinstall
+
 WORKDIR /home/$USERNAME/ws
 
-# --- Слой 2: Установка только через rosdep (системные зависимости из package.xml) ---
-# Копируем ТОЛЬКО манифесты для кэширования слоя
-COPY sfera_ws/src/sfera_bringup/package.xml ./src/sfera_bringup/
-COPY sfera_ws/src/usb_cam/package.xml ./src/usb_cam/
-# Если есть realsense, копируем и его manifest тоже
-
+# --- Слой 3: Сборка ---
 RUN rm -f /etc/ros/rosdep/sources.list.d/20-default.list && \
     apt-get update && \
-    rosdep init && \
+    if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi && \
     rosdep fix-permissions && \
     rosdep update && \
-    # Ключевое исправление: пропускаем ключи, которых нет в базе Noetic (они нужны для ROS2 кода)
+    apt-get install -y --no-install-recommends \
+        libv4l-dev \
+        libopencv-dev \
+        python3-opencv \
+        ros-noetic-cv-bridge \
+        ros-noetic-image-transport \
+        ros-noetic-camera-info-manager \
+        ros-noetic-dynamic-reconfigure && \
     rosdep install --from-paths src --ignore-src -r -y \
-        --skip-keys="python3-catkin-pkg python3-rospkg image_transport_plugins diagnostic_updater rclcpp_components sensor_msgs rviz" && \
-    rm -rf /var/lib/apt/lists/*
+        --skip-keys="python3-catkin-pkg python3-rospkg diagnostic_updater rclcpp_components sensor_msgs rviz" && \
+    rm -rf /var/lib/apt/lists/* && \
+    /bin/bash -c "source /opt/ros/noetic/setup.bash && catkin build"
 
-# --- Слой 3: Копирование остального кода и сборка Catkin ---
-COPY sfera_ws/src/ ./src/
-
-RUN /bin/bash -c "source /opt/ros/noetic/setup.bash && catkin_make"
-
-# Права выставляем ПОСЛЕ того, как root собрал проект
 RUN chown -R developer:developer /home/developer/ws && \
     echo "source /home/developer/ws/devel/setup.bash" >> /home/developer/.bashrc
 
