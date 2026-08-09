@@ -25,14 +25,23 @@ RUN apt-get update && \
     locale-gen en_US en_US.UTF-8 && \
     rm -rf /var/lib/apt/lists/*
 
-COPY --chmod=0755 entrypoint.sh /entrypoint.sh
+
 
 ARG USERNAME=developer
+ARG USER_UID=1000
+ARG USER_GID=$USER_UID
+RUN groupadd --gid $USER_GID $USERNAME \
+    && useradd --uid $USER_UID --gid $USER_GID -m $USERNAME \
+    && echo "$USERNAME:$USERNAME" | chpasswd \
+    && adduser $USERNAME sudo \
+    && mkdir -p /var/run/sshd
+
 WORKDIR /home/$USERNAME/ws/src
 
 # --- Слой 2: Подготовка исходников ---
 COPY sfera_ws/src/sfera_bringup ./sfera_bringup
 COPY sfera_ws/src/.rosinstall ./
+COPY --chmod=0755 entrypoint.sh /entrypoint.sh
 
 # Скачиваем ПРАВИЛЬНУЮ ветку для ROS 1
 RUN vcs import . < .rosinstall
@@ -58,8 +67,8 @@ RUN rm -f /etc/ros/rosdep/sources.list.d/20-default.list && \
     rm -rf /var/lib/apt/lists/* && \
     /bin/bash -c "source /opt/ros/noetic/setup.bash && catkin build"
 
-RUN chown -R developer:developer /home/developer/ws && \
-    echo "source /home/developer/ws/devel/setup.bash" >> /home/developer/.bashrc
+RUN chown -R $USERNAME:$USERNAME /home/$USERNAME/ws && \
+    echo "source /home/$USERNAME/ws/devel/setup.bash" >> /home/$USERNAME/.bashrc
 
 EXPOSE 22
 ENTRYPOINT ["/entrypoint.sh"]
