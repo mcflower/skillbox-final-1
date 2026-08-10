@@ -21,6 +21,7 @@ RUN apt-get update && \
         libswscale-dev \
         python3-pydantic \
         python3-tqdm \
+        openssh-server \
         python3-requests && \
     locale-gen en_US en_US.UTF-8 && \
     rm -rf /var/lib/apt/lists/*
@@ -40,8 +41,8 @@ WORKDIR /home/$USERNAME/ws/src
 
 # --- Слой 2: Подготовка исходников ---
 COPY sfera_ws/src/sfera_bringup ./sfera_bringup
-COPY sfera_ws/src/.rosinstall ./
 COPY --chmod=0755 entrypoint.sh /entrypoint.sh
+COPY sfera_ws/src/.rosinstall ./
 
 # Скачиваем ПРАВИЛЬНУЮ ветку для ROS 1
 RUN vcs import . < .rosinstall
