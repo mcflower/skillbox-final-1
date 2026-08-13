@@ -1,31 +1,32 @@
 FROM ros:noetic-robot-focal
 
-ENV DEBIAN_FRONTEND=noninteractive
-ENV TZ=Etc/UTC
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 
-# Объединяем установку всех системных пакетов в один RUN для экономии слоев
-# Инициализацию rosdep убираем, она выполнена в entrypoint базового образа ROS
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    openssh-server \
-    dbus-x11 \
-    x11-apps \
-    mesa-utils \
-    iputils-ping \
-    net-tools \
-    iproute2 \
-    wget \
-    gnupg2 \
-    lsb-release \
-    locales \
-    # Устанавливаем python3-rosdep, если его вдруг нет в минимальном билде noetic-robot
-    python3-rosdep \
-    && rm -rf /var/lib/apt/lists/*
+# --- Слой 1: ОС и библиотеки ---
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        software-properties-common \
+        python3-rosdep \
+        python3-catkin-tools \
+        python3-vcstool \
+        locales \
+        iproute2 iputils-ping net-tools gnupg2 lsb-release \
+        ca-certificates \
+        git \
+        v4l-utils \
+        ffmpeg \
+        libavcodec-dev \
+        libavformat-dev \
+        libavutil-dev \
+        libswscale-dev \
+        python3-pydantic \
+        python3-tqdm \
+        openssh-server \
+        python3-requests && \
+    locale-gen en_US en_US.UTF-8 && \
+    rm -rf /var/lib/apt/lists/*
 
-# Генерация локали вынесена отдельно от установки GUI-библиотек,
-# но списки apt обновлять второй раз не нужно благодаря объединению выше
-RUN locale-gen en_US en_US.UTF-8
-ENV LANG=en_US.UTF-8
-ENV LC_ALL=en_US.UTF-8
+
 
 ARG USERNAME=developer
 ARG USER_UID=1000
@@ -36,23 +37,40 @@ RUN groupadd --gid $USER_GID $USERNAME \
     && adduser $USERNAME sudo \
     && mkdir -p /var/run/sshd
 
-WORKDIR /home/$USERNAME/ws
-COPY sfera_ws ./src/sfera_ws
-COPY --chmod=0755 entrypoint.sh /entrypoint.sh
+WORKDIR /home/$USERNAME/ws/src
 
-# Ключевые изменения здесь:
-# 1. Убран "rosdep init"
-# 2. Добавлен флаг --skip-keys="python3-catkin-pkg python3-rospkg" на случай конфликтов версий питона внутри Ubuntu Focal
-# 3. Флаг --simulate заменен на реальное выполнение (-y)
-# 4. source добавлен перед вызовом catkin_make через bash -c
-RUN chmod +x /entrypoint.sh \
-    && rosdep update \
-    && rosdep install --from-paths src --ignore-src -r -y --skip-keys="python3-catkin-pkg python3-rospkg" \
-    && /bin/bash -c "source /opt/ros/noetic/setup.bash && catkin_make" \
-    && echo "source /home/$USERNAME/ws/devel/setup.bash" >> /home/$USERNAME/.bashrc \
-    && chown -R $USERNAME:$USERNAME /home/$USERNAME/ws
+# --- Слой 2: Подготовка исходников ---
+COPY sfera_ws/src/sfera_bringup ./sfera_bringup
+COPY --chmod=0755 entrypoint.sh /entrypoint.sh
+COPY sfera_ws/src/.rosinstall ./
+
+# Скачиваем ПРАВИЛЬНУЮ ветку для ROS 1
+RUN vcs import . < .rosinstall
+
+WORKDIR /home/$USERNAME/ws
+
+# --- Слой 3: Сборка ---
+RUN rm -f /etc/ros/rosdep/sources.list.d/20-default.list && \
+    apt-get update && \
+    if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi && \
+    rosdep fix-permissions && \
+    rosdep update && \
+    apt-get install -y --no-install-recommends \
+        libv4l-dev \
+        libopencv-dev \
+        python3-opencv \
+        ros-noetic-cv-bridge \
+        ros-noetic-image-transport \
+        ros-noetic-camera-info-manager \
+        ros-noetic-dynamic-reconfigure && \
+    rosdep install --from-paths src --ignore-src -r -y \
+        --skip-keys="python3-catkin-pkg python3-rospkg diagnostic_updater rclcpp_components sensor_msgs rviz" && \
+    rm -rf /var/lib/apt/lists/* && \
+    /bin/bash -c "source /opt/ros/noetic/setup.bash && catkin build"
+
+RUN chown -R $USERNAME:$USERNAME /home/$USERNAME/ws && \
+    echo "source /home/$USERNAME/ws/devel/setup.bash" >> /home/$USERNAME/.bashrc
 
 EXPOSE 22
-
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["/usr/sbin/sshd", "-D"]

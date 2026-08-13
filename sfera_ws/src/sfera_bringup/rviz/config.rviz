@@ -1,0 +1,35 @@
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Alpha: 1
+      Cell Size: 1
+      Color Scheme: Flat
+      Enabled: true
+      Name: Grid
+      Normal Cell Count: 5
+      Value: true
+    - Alignment: BottomRight
+      Background Color: '#FF0000' # Красный фон = ошибка потока
+      Enabled: true
+      Image Topic: /webcam_driver/image_raw
+      Invert Rainbow: false
+      Max Color: 255; 255; 255
+      Min Color: 0; 0; 0
+      Name: Camera
+      Queue Size: 2
+      Transport Hint: raw
+      Unreliable: false
+  Enabled: true
+  Global Options:
+    Fixed Frame: camera_link
+    Frame Rate: 30
+  Name: Root
+  Tools:
+    - Class: rviz/Interact
+    - Class: rviz/MoveCamera
+  Value: true
+Windows:
+  Dimensions:
+    Height: 600
+    Width: 800
+  Name: rviz 1
